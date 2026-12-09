@@ -4,9 +4,9 @@ Track prompt iterations, observed failure modes, and metrics across versions.
 
 | Version | Problem observed | What I changed | Valid-JSON rate | Usable-card rate |
 | :--- | :--- | :--- | :--- | :--- |
-| **v1** | Baseline | Initial simple prompt | - | - |
-| **v2** | Non-JSON text / unconstrained output in v1 | Added strict JSON array instruction, exact key names, difficulty enum, and one-shot example | - | - |
-| **v3** | Trivia/shallow definitions in v2; need deeper conceptual rigor | Prioritized mechanisms, cause-and-effect reasoning, comparisons, strict anti-trivia rules, standalone question clarity, source fidelity, and internal quality filtering | - | - |
+| **v1** | Baseline | Initial simple prompt | 0.0% (1st try) | 50.0% (10/20) |
+| **v2** | Non-JSON text / unconstrained output in v1 | Added strict JSON array instruction, exact key names, difficulty enum, and one-shot example | 100.0% (1st try) | Pending (`results/rating_v2.csv`) |
+| **v3** | Trivia/shallow definitions in v2; need deeper conceptual rigor | Prioritized mechanisms, cause-and-effect reasoning, comparisons, strict anti-trivia rules, standalone question clarity, source fidelity, and internal quality filtering | 100.0% (1st try) | Pending (`results/rating_v3.csv`) |
 
 ## Version Details
 
@@ -31,6 +31,13 @@ Track prompt iterations, observed failure modes, and metrics across versions.
   - Preserves exact JSON schema (`question`, `answer`, `topic`, `difficulty`) for full compatibility with Pydantic validation, Streamlit UI, CSV/Anki exporters, and benchmark tools.
 
 ## Benchmark Results
-*(To be populated after running `compare_prompts.py` across benchmark test corpus)*
+
+Evaluated via `compare_prompts.py --versions v1 v2 v3 --resume` across 5 samples (11 chunks total per version):
+
+| Version | Chunks | First-Try Fail Rate | Retries | API Failures | Cards Kept | Cards Dropped | Drop Rate | Avg Answer Words |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **v1** | 11 | 100.0% (11/11) | 11 | 0 | 104 | 6 | 5.5% | 14.7 |
+| **v2** | 11 | 0.0% (0/11) | 0 | 0 | 89 | 1 | 1.1% | 14.7 |
+| **v3** | 11 | 0.0% (0/11) | 0 | 0 | 68 | 0 | 0.0% | 19.0 |
 
 

@@ -68,10 +68,12 @@ Run benchmark comparisons across prompt versions:
 .venv\Scripts\python.exe compare_prompts.py --versions v1 v2 v3
 ```
 
-### Benchmark Results (Placeholder)
+### Benchmark Results
+
+Evaluated across all 5 sample documents (`11` total chunks per version):
 
 | Version | Total Chunks | First-Try Failure Rate | API Failures | Cards Kept | Cards Dropped | Drop Rate | Avg Answer Words |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **v1** | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* |
-| **v2** | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* |
-| **v3** | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* | *TBD* |
+| **v1** | 11 | 100.0% | 0 | 104 | 6 | 5.5% | 14.7 |
+| **v2** | 11 | 0.0% | 0 | 89 | 1 | 1.1% | 14.7 |
+| **v3** | 11 | 0.0% | 0 | 68 | 0 | 0.0% | 19.0 |
