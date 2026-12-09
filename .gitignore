@@ -1,5 +1,6 @@
-# Environment variables (never commit API keys)
+# Environment variables and secrets (never commit API keys)
 .env
+.streamlit/secrets.toml
 
 # Virtual environments
 .venv/

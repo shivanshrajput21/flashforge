@@ -19,17 +19,31 @@ load_dotenv()
 CHUNK_DELAY_SECONDS = 4.0
 
 
+def _get_config_value(key: str, default: str = "") -> str:
+    """Read a config value from Streamlit secrets first, falling back to env/.env."""
+    try:
+        import streamlit as st
+
+        secret_val = st.secrets.get(key)
+        if secret_val is not None and str(secret_val).strip():
+            return str(secret_val).strip()
+    except Exception:
+        pass
+
+    return os.getenv(key, default).strip()
+
+
 def get_client() -> genai.Client:
-    """Initialize and return the Gemini API client using GEMINI_API_KEY from .env."""
-    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    """Initialize and return the Gemini API client from st.secrets or env/.env."""
+    api_key = _get_config_value("GEMINI_API_KEY")
     if not api_key:
-        raise ValueError("GEMINI_API_KEY not found in environment or .env file.")
+        raise ValueError("GEMINI_API_KEY not found in Streamlit secrets, environment, or .env file.")
     return genai.Client(api_key=api_key)
 
 
 def get_model_name() -> str:
-    """Read configured Gemini model name from .env, defaulting to gemini-3.8-flash."""
-    return os.getenv("GEMINI_MODEL", "gemini-3.8-flash").strip()
+    """Read configured Gemini model name from st.secrets or env/.env."""
+    return _get_config_value("GEMINI_MODEL", "gemini-3.8-flash")
 
 
 def load_prompt(version: str, notes: str) -> str:
