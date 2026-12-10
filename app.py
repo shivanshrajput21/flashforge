@@ -23,7 +23,7 @@ from generator import generate_cards
 from models import Difficulty, Flashcard, RevisionStatus, RunMetrics
 from utils import extract_text
 
-DEFAULT_PROMPT_VERSION = "v2"
+DEFAULT_PROMPT_VERSION = "v3"
 
 
 def init_session_state() -> None:
