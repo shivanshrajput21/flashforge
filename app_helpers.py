@@ -3,8 +3,9 @@ import html
 from pathlib import Path
 import random
 import re
+import zlib
 
-from models import Flashcard, RevisionStatus
+from models import Flashcard, RevisionStatus, RunMetrics
 
 
 def get_available_prompt_versions(prompts_dir: Path | str = Path("prompts")) -> list[str]:
@@ -103,6 +104,34 @@ def compute_session_accuracy(known_count: int, needs_review_count: int) -> float
     return known_count / reviewed
 
 
+def get_topic_color_index(topic: str, palette_size: int = 6) -> int:
+    """Return a deterministic color index (0..palette_size-1) for a topic name."""
+    if palette_size <= 0:
+        return 0
+    normalized = topic.strip().lower().encode("utf-8")
+    return zlib.crc32(normalized) % palette_size
+
+
+def build_metrics_html(metrics: RunMetrics) -> str:
+    """Build escaped HTML stat cards for the run summary metrics."""
+    items = [
+        ("Chunks", metrics.chunks),
+        ("First-try Failures", metrics.first_try_failures),
+        ("Retries", metrics.retries),
+        ("Cards Kept", metrics.cards_kept),
+        ("Cards Dropped", metrics.cards_dropped),
+    ]
+    cards_html = []
+    for idx, (label, value) in enumerate(items):
+        cards_html.append(
+            f'<div class="ff-stat-card ff-stat-{idx}">'
+            f'  <div class="ff-stat-label">{html.escape(label)}</div>'
+            f'  <div class="ff-stat-value">{value}</div>'
+            f'</div>'
+        )
+    return '<div class="ff-stats-grid">' + "".join(cards_html) + "</div>"
+
+
 def build_flashcard_html(
     card: Flashcard,
     flipped: bool,
@@ -112,6 +141,7 @@ def build_flashcard_html(
     q_html = html.escape(card.question).replace("\n", "<br>")
     a_html = html.escape(card.answer).replace("\n", "<br>")
     topic_html = html.escape(card.topic)
+    topic_color_idx = get_topic_color_index(card.topic)
     diff = card.difficulty.value
 
     status_badge = ""
@@ -143,7 +173,7 @@ def build_flashcard_html(
         f'  <div class="ff-card-meta">'
         f'    <div class="ff-badges">'
         f'      {number_html}'
-        f'      <span class="ff-badge ff-topic">{topic_html}</span>'
+        f'      <span class="ff-badge ff-topic-{topic_color_idx}">{topic_html}</span>'
         f'      <span class="ff-badge ff-diff-{diff}">{diff.capitalize()}</span>'
         f'      {status_badge}'
         f'    </div>'

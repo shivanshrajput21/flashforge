@@ -2,6 +2,7 @@ from types import SimpleNamespace
 
 from app_helpers import (
     build_flashcard_html,
+    build_metrics_html,
     build_revision_order,
     compute_revision_stats,
     compute_session_accuracy,
@@ -9,12 +10,13 @@ from app_helpers import (
     filter_needs_review_indices,
     format_generation_error,
     get_available_prompt_versions,
+    get_topic_color_index,
     get_unique_topics,
     group_by_topic,
     group_filtered_by_topic,
     pick_input_source,
 )
-from models import Difficulty, Flashcard, RevisionStatus
+from models import Difficulty, Flashcard, RevisionStatus, RunMetrics
 
 
 def _card(
@@ -100,6 +102,31 @@ def test_compute_session_accuracy():
     assert compute_session_accuracy(4, 0) == 1.0
 
 
+def test_get_topic_color_index_is_deterministic():
+    idx1 = get_topic_color_index("Operating Systems")
+    idx2 = get_topic_color_index("  operating systems ")
+    assert 0 <= idx1 < 6
+    assert idx1 == idx2
+
+
+def test_build_metrics_html_renders_stat_cards():
+    metrics = RunMetrics(
+        prompt_version="v3",
+        chunks=3,
+        first_try_failures=1,
+        retries=1,
+        failed_parses=1,
+        api_failures=0,
+        cards_kept=12,
+        cards_dropped=2,
+    )
+    html_out = build_metrics_html(metrics)
+    assert "ff-stats-grid" in html_out
+    assert "Chunks" in html_out
+    assert ">3<" in html_out
+    assert ">12<" in html_out
+
+
 def test_build_flashcard_html_escapes_markup_and_toggles_faces():
     card = _card(
         q="What does <script>alert(1)</script> mean?",
@@ -109,8 +136,10 @@ def test_build_flashcard_html_escapes_markup_and_toggles_faces():
         status=RevisionStatus.needs_review,
     )
     front_html = build_flashcard_html(card, flipped=False, card_number=1)
+    expected_topic_cls = f"ff-topic-{get_topic_color_index('Security')}"
     assert "&lt;script&gt;" in front_html
     assert "<script>" not in front_html
+    assert expected_topic_cls in front_html
     assert "ff-diff-hard" in front_html
     assert "An escaped tag." not in front_html
 

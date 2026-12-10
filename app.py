@@ -2,6 +2,7 @@ import streamlit as st
 
 from app_helpers import (
     build_flashcard_html,
+    build_metrics_html,
     build_revision_order,
     compute_revision_stats,
     compute_session_accuracy,
@@ -26,139 +27,15 @@ from exporter import (
 )
 from generator import generate_cards
 from models import Difficulty, Flashcard, RevisionStatus, RunMetrics
+from styles import get_custom_css
 from utils import extract_text
 
 DEFAULT_PROMPT_VERSION = "v3"
 
 
 def inject_custom_css() -> None:
-    """Inject clean FlashForge card, badge, and layout styles."""
-    st.markdown(
-        """
-        <style>
-        .ff-hero {
-            background: linear-gradient(135deg, rgba(99, 102, 241, 0.14), rgba(14, 165, 233, 0.10));
-            border: 1px solid rgba(99, 102, 241, 0.28);
-            border-radius: 14px;
-            padding: 1.2rem 1.4rem;
-            margin-bottom: 1.1rem;
-        }
-        .ff-hero h1 {
-            margin: 0 0 0.25rem 0;
-            font-size: 1.9rem;
-        }
-        .ff-hero p {
-            margin: 0;
-            opacity: 0.85;
-            font-size: 0.98rem;
-        }
-        .ff-card {
-            border-radius: 12px;
-            padding: 1rem 1.15rem;
-            margin-bottom: 0.5rem;
-            border: 1px solid rgba(148, 163, 184, 0.30);
-            transition: border-color 0.2s ease, box-shadow 0.2s ease;
-        }
-        .ff-card:hover {
-            border-color: rgba(99, 102, 241, 0.55);
-            box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
-        }
-        .ff-card-front {
-            background: rgba(99, 102, 241, 0.06);
-        }
-        .ff-card-back {
-            background: rgba(16, 185, 129, 0.08);
-            border-color: rgba(16, 185, 129, 0.40);
-        }
-        .ff-card-meta {
-            margin-bottom: 0.55rem;
-        }
-        .ff-badges {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 0.4rem;
-        }
-        .ff-card-num {
-            font-size: 0.78rem;
-            font-weight: 700;
-            opacity: 0.7;
-            margin-right: 0.15rem;
-        }
-        .ff-badge {
-            display: inline-block;
-            padding: 0.14rem 0.55rem;
-            border-radius: 999px;
-            font-size: 0.75rem;
-            font-weight: 600;
-            line-height: 1.4;
-        }
-        .ff-topic {
-            background: rgba(99, 102, 241, 0.16);
-            color: #6366f1;
-            border: 1px solid rgba(99, 102, 241, 0.30);
-        }
-        .ff-diff-easy {
-            background: rgba(34, 197, 94, 0.16);
-            color: #16a34a;
-            border: 1px solid rgba(34, 197, 94, 0.30);
-        }
-        .ff-diff-medium {
-            background: rgba(245, 158, 11, 0.16);
-            color: #d97706;
-            border: 1px solid rgba(245, 158, 11, 0.35);
-        }
-        .ff-diff-hard {
-            background: rgba(239, 68, 68, 0.16);
-            color: #dc2626;
-            border: 1px solid rgba(239, 68, 68, 0.30);
-        }
-        .ff-status-known {
-            background: rgba(16, 185, 129, 0.18);
-            color: #059669;
-            border: 1px solid rgba(16, 185, 129, 0.35);
-        }
-        .ff-status-review {
-            background: rgba(249, 115, 22, 0.18);
-            color: #ea580c;
-            border: 1px solid rgba(249, 115, 22, 0.35);
-        }
-        .ff-label {
-            font-size: 0.72rem;
-            text-transform: uppercase;
-            letter-spacing: 0.06em;
-            font-weight: 700;
-            opacity: 0.65;
-            margin-bottom: 0.25rem;
-        }
-        .ff-label-answer {
-            color: #059669;
-            opacity: 0.95;
-        }
-        .ff-question {
-            font-size: 1.06rem;
-            font-weight: 600;
-            line-height: 1.45;
-        }
-        .ff-question-muted {
-            font-size: 0.94rem;
-            opacity: 0.75;
-            line-height: 1.4;
-        }
-        .ff-answer {
-            font-size: 1.04rem;
-            font-weight: 500;
-            line-height: 1.5;
-        }
-        .ff-divider {
-            border: none;
-            border-top: 1px dashed rgba(148, 163, 184, 0.45);
-            margin: 0.75rem 0;
-        }
-        </style>
-        """,
-        unsafe_allow_html=True,
-    )
+    """Inject the FlashForge stylesheet once per page render."""
+    st.markdown(get_custom_css(), unsafe_allow_html=True)
 
 
 def init_session_state() -> None:
@@ -371,18 +248,13 @@ def render_add_card_popover() -> None:
 
 
 def render_metrics_summary() -> None:
-    """Display metrics for the most recent generation run."""
+    """Display metrics for the most recent generation run as colorful stat cards."""
     m: RunMetrics | None = st.session_state.last_metrics
     if not m:
         return
 
     st.subheader("Run Summary")
-    cols = st.columns(5)
-    cols[0].metric("Chunks", m.chunks)
-    cols[1].metric("First-try Failures", m.first_try_failures)
-    cols[2].metric("Retries", m.retries)
-    cols[3].metric("Cards Kept", m.cards_kept)
-    cols[4].metric("Cards Dropped", m.cards_dropped)
+    st.markdown(build_metrics_html(m), unsafe_allow_html=True)
 
 
 def render_filters(cards: list[Flashcard]) -> list[tuple[int, Flashcard]]:
@@ -525,6 +397,7 @@ def render_revision_mode(filtered_cards: list[tuple[int, Flashcard]]) -> None:
             f"Completed {total} of {total} | "
             f"Session Known: {session_known} | Needs Review: {session_review}"
         )
+        st.balloons()
         st.success("🎉 You have completed this revision session!")
 
         m_cols = st.columns(4)
@@ -556,36 +429,41 @@ def render_revision_mode(filtered_cards: list[tuple[int, Flashcard]]) -> None:
     )
 
     card = cards[order[curr_idx]]
-    st.markdown(
-        build_flashcard_html(card, flipped=st.session_state.revision_flipped),
-        unsafe_allow_html=True,
-    )
+    card_html = build_flashcard_html(card, flipped=st.session_state.revision_flipped)
 
-    flip_btn_label = (
-        "↩️ Flip Back to Question"
-        if st.session_state.revision_flipped
-        else "🔄 Flip to Reveal Answer"
-    )
-    if st.button(flip_btn_label, use_container_width=True):
-        st.session_state.revision_flipped = not st.session_state.revision_flipped
-        st.rerun()
+    _, stage_col, _ = st.columns([1, 5, 1])
+    with stage_col:
+        st.markdown(f'<div class="ff-revision-stage">{card_html}</div>', unsafe_allow_html=True)
 
-    col_known, col_needs = st.columns(2)
-    with col_known:
-        if st.button("✅ Known", type="primary", use_container_width=True):
-            card.status = RevisionStatus.known
-            st.session_state.revision_known += 1
-            st.session_state.revision_index += 1
-            st.session_state.revision_flipped = False
+        flip_btn_label = (
+            "↩️ Flip Back to Question"
+            if st.session_state.revision_flipped
+            else "🔄 Flip to Reveal Answer"
+        )
+        if st.button(flip_btn_label, use_container_width=True):
+            st.session_state.revision_flipped = not st.session_state.revision_flipped
             st.rerun()
 
-    with col_needs:
-        if st.button("⚠️ Needs Review", type="secondary", use_container_width=True):
-            card.status = RevisionStatus.needs_review
-            st.session_state.revision_needs_review += 1
-            st.session_state.revision_index += 1
-            st.session_state.revision_flipped = False
-            st.rerun()
+        col_known, col_needs = st.columns(2)
+        with col_known:
+            with st.container():
+                st.markdown('<span class="ff-btn-known"></span>', unsafe_allow_html=True)
+                if st.button("✅ Known", use_container_width=True):
+                    card.status = RevisionStatus.known
+                    st.session_state.revision_known += 1
+                    st.session_state.revision_index += 1
+                    st.session_state.revision_flipped = False
+                    st.rerun()
+
+        with col_needs:
+            with st.container():
+                st.markdown('<span class="ff-btn-review"></span>', unsafe_allow_html=True)
+                if st.button("⚠️ Needs Review", use_container_width=True):
+                    card.status = RevisionStatus.needs_review
+                    st.session_state.revision_needs_review += 1
+                    st.session_state.revision_index += 1
+                    st.session_state.revision_flipped = False
+                    st.rerun()
 
 
 def main() -> None:
