@@ -1,4 +1,5 @@
 from collections import defaultdict
+import html
 from pathlib import Path
 import random
 import re
@@ -15,12 +16,43 @@ def get_available_prompt_versions(prompts_dir: Path | str = Path("prompts")) -> 
     return versions if versions else ["v1"]
 
 
-def group_by_topic(cards: list[Flashcard]) -> dict[str, list[tuple[int, Flashcard]]]:
-    """Group flashcards by topic while preserving each card's original list index."""
-    grouped: dict[str, list[tuple[int, Flashcard]]] = defaultdict(list)
+def get_unique_topics(cards: list[Flashcard]) -> list[str]:
+    """Return unique card topics preserving first-seen order."""
+    return list(dict.fromkeys(card.topic for card in cards))
+
+
+def filter_cards_with_indices(
+    cards: list[Flashcard],
+    topics: list[str] | None = None,
+    difficulties: list[str] | None = None,
+) -> list[tuple[int, Flashcard]]:
+    """Return (original_index, card) pairs matching optional topic and difficulty filters."""
+    topic_set = set(topics) if topics else None
+    diff_set = set(difficulties) if difficulties else None
+
+    matched: list[tuple[int, Flashcard]] = []
     for idx, card in enumerate(cards):
+        if topic_set is not None and card.topic not in topic_set:
+            continue
+        if diff_set is not None and card.difficulty.value not in diff_set:
+            continue
+        matched.append((idx, card))
+    return matched
+
+
+def group_filtered_by_topic(
+    indexed_cards: list[tuple[int, Flashcard]],
+) -> dict[str, list[tuple[int, Flashcard]]]:
+    """Group pre-indexed (orig_idx, card) pairs by topic."""
+    grouped: dict[str, list[tuple[int, Flashcard]]] = defaultdict(list)
+    for idx, card in indexed_cards:
         grouped[card.topic].append((idx, card))
     return dict(grouped)
+
+
+def group_by_topic(cards: list[Flashcard]) -> dict[str, list[tuple[int, Flashcard]]]:
+    """Group flashcards by topic while preserving each card's original list index."""
+    return group_filtered_by_topic(list(enumerate(cards)))
 
 
 # Alias kept for backward compatibility with earlier imports.
@@ -61,6 +93,64 @@ def compute_revision_stats(cards: list[Flashcard]) -> dict[str, int]:
         "needs_review": needs_review,
         "unreviewed": unreviewed,
     }
+
+
+def compute_session_accuracy(known_count: int, needs_review_count: int) -> float:
+    """Return accuracy ratio (0.0 to 1.0) over reviewed cards."""
+    reviewed = known_count + needs_review_count
+    if reviewed <= 0:
+        return 0.0
+    return known_count / reviewed
+
+
+def build_flashcard_html(
+    card: Flashcard,
+    flipped: bool,
+    card_number: int | None = None,
+) -> str:
+    """Build escaped HTML markup for a styled flashcard front or back face."""
+    q_html = html.escape(card.question).replace("\n", "<br>")
+    a_html = html.escape(card.answer).replace("\n", "<br>")
+    topic_html = html.escape(card.topic)
+    diff = card.difficulty.value
+
+    status_badge = ""
+    if card.status == RevisionStatus.known:
+        status_badge = '<span class="ff-badge ff-status-known">Known</span>'
+    elif card.status == RevisionStatus.needs_review:
+        status_badge = '<span class="ff-badge ff-status-review">Needs Review</span>'
+
+    number_html = f'<span class="ff-card-num">#{card_number}</span>' if card_number else ""
+
+    if flipped:
+        face_class = "ff-card ff-card-back"
+        body_html = (
+            f'<div class="ff-label">Question</div>'
+            f'<div class="ff-question-muted">{q_html}</div>'
+            f'<hr class="ff-divider" />'
+            f'<div class="ff-label ff-label-answer">Answer</div>'
+            f'<div class="ff-answer">{a_html}</div>'
+        )
+    else:
+        face_class = "ff-card ff-card-front"
+        body_html = (
+            f'<div class="ff-label">Question</div>'
+            f'<div class="ff-question">{q_html}</div>'
+        )
+
+    return (
+        f'<div class="{face_class}">'
+        f'  <div class="ff-card-meta">'
+        f'    <div class="ff-badges">'
+        f'      {number_html}'
+        f'      <span class="ff-badge ff-topic">{topic_html}</span>'
+        f'      <span class="ff-badge ff-diff-{diff}">{diff.capitalize()}</span>'
+        f'      {status_badge}'
+        f'    </div>'
+        f'  </div>'
+        f'  {body_html}'
+        f'</div>'
+    )
 
 
 def pick_input_source(

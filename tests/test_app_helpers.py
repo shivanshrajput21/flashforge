@@ -1,12 +1,17 @@
 from types import SimpleNamespace
 
 from app_helpers import (
+    build_flashcard_html,
     build_revision_order,
     compute_revision_stats,
+    compute_session_accuracy,
+    filter_cards_with_indices,
     filter_needs_review_indices,
     format_generation_error,
     get_available_prompt_versions,
+    get_unique_topics,
     group_by_topic,
+    group_filtered_by_topic,
     pick_input_source,
 )
 from models import Difficulty, Flashcard, RevisionStatus
@@ -14,13 +19,14 @@ from models import Difficulty, Flashcard, RevisionStatus
 
 def _card(
     q: str,
+    a: str = "Sample answer.",
     topic: str = "Math",
     difficulty: Difficulty = Difficulty.easy,
     status: RevisionStatus = RevisionStatus.unreviewed,
 ) -> Flashcard:
     return Flashcard(
         question=q,
-        answer="Sample answer.",
+        answer=a,
         topic=topic,
         difficulty=difficulty,
         status=status,
@@ -39,6 +45,26 @@ def test_group_by_topic_preserves_indices():
 
     assert [(idx, c.question) for idx, c in grouped["Math"]] == [(0, "Q1"), (2, "Q3")]
     assert [(idx, c.question) for idx, c in grouped["History"]] == [(1, "Q2")]
+
+
+def test_get_unique_topics_and_filtering():
+    cards = [
+        _card("Q1", topic="OS", difficulty=Difficulty.easy),
+        _card("Q2", topic="Networks", difficulty=Difficulty.medium),
+        _card("Q3", topic="OS", difficulty=Difficulty.hard),
+    ]
+
+    assert get_unique_topics(cards) == ["OS", "Networks"]
+
+    os_only = filter_cards_with_indices(cards, topics=["OS"])
+    assert [(idx, c.question) for idx, c in os_only] == [(0, "Q1"), (2, "Q3")]
+
+    hard_os = filter_cards_with_indices(cards, topics=["OS"], difficulties=["hard"])
+    assert [(idx, c.question) for idx, c in hard_os] == [(2, "Q3")]
+
+    grouped_filtered = group_filtered_by_topic(os_only)
+    assert list(grouped_filtered.keys()) == ["OS"]
+    assert len(grouped_filtered["OS"]) == 2
 
 
 def test_get_available_prompt_versions_detects_prompts(tmp_path):
@@ -66,6 +92,31 @@ def test_filter_needs_review_indices_and_stats():
         "needs_review": 2,
         "unreviewed": 1,
     }
+
+
+def test_compute_session_accuracy():
+    assert compute_session_accuracy(0, 0) == 0.0
+    assert compute_session_accuracy(3, 1) == 0.75
+    assert compute_session_accuracy(4, 0) == 1.0
+
+
+def test_build_flashcard_html_escapes_markup_and_toggles_faces():
+    card = _card(
+        q="What does <script>alert(1)</script> mean?",
+        a="An escaped tag.",
+        topic="Security",
+        difficulty=Difficulty.hard,
+        status=RevisionStatus.needs_review,
+    )
+    front_html = build_flashcard_html(card, flipped=False, card_number=1)
+    assert "&lt;script&gt;" in front_html
+    assert "<script>" not in front_html
+    assert "ff-diff-hard" in front_html
+    assert "An escaped tag." not in front_html
+
+    back_html = build_flashcard_html(card, flipped=True, card_number=1)
+    assert "An escaped tag." in back_html
+    assert "ff-card-back" in back_html
 
 
 def test_build_revision_order_filters_invalid_and_shuffles():
