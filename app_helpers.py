@@ -1,9 +1,9 @@
 from collections import defaultdict
+from datetime import date
 import html
 from pathlib import Path
 import random
 import re
-import zlib
 
 from models import Flashcard, RevisionStatus, RunMetrics
 
@@ -104,32 +104,40 @@ def compute_session_accuracy(known_count: int, needs_review_count: int) -> float
     return known_count / reviewed
 
 
-def get_topic_color_index(topic: str, palette_size: int = 6) -> int:
-    """Return a deterministic color index (0..palette_size-1) for a topic name."""
-    if palette_size <= 0:
-        return 0
-    normalized = topic.strip().lower().encode("utf-8")
-    return zlib.crc32(normalized) % palette_size
+def format_exam_countdown(exam_date: date | None, today: date | None = None) -> str:
+    """Return a calm countdown label for an optional exam date."""
+    if exam_date is None:
+        return ""
+    ref = today or date.today()
+    days = (exam_date - ref).days
+    if days < 0:
+        ago = abs(days)
+        unit = "day" if ago == 1 else "days"
+        return f"Exam was {ago} {unit} ago"
+    if days == 0:
+        return "Exam today"
+    if days == 1:
+        return "Exam tomorrow"
+    return f"Exam in {days} days"
 
 
 def build_metrics_html(metrics: RunMetrics) -> str:
-    """Build escaped HTML stat cards for the run summary metrics."""
+    """Build escaped HTML for a single-row compact run summary separated by dividers."""
     items = [
         ("Chunks", metrics.chunks),
-        ("First-try Failures", metrics.first_try_failures),
+        ("First-try failures", metrics.first_try_failures),
         ("Retries", metrics.retries),
-        ("Cards Kept", metrics.cards_kept),
-        ("Cards Dropped", metrics.cards_dropped),
+        ("Cards kept", metrics.cards_kept),
+        ("Cards dropped", metrics.cards_dropped),
     ]
-    cards_html = []
-    for idx, (label, value) in enumerate(items):
-        cards_html.append(
-            f'<div class="ff-stat-card ff-stat-{idx}">'
-            f'  <div class="ff-stat-label">{html.escape(label)}</div>'
-            f'  <div class="ff-stat-value">{value}</div>'
-            f'</div>'
-        )
-    return '<div class="ff-stats-grid">' + "".join(cards_html) + "</div>"
+    cells = [
+        f'<div class="md-summary-item">'
+        f'  <div class="md-summary-label">{html.escape(label)}</div>'
+        f'  <div class="md-summary-value">{value}</div>'
+        f'</div>'
+        for label, value in items
+    ]
+    return '<div class="md-summary-row">' + "".join(cells) + "</div>"
 
 
 def build_flashcard_html(
@@ -137,48 +145,41 @@ def build_flashcard_html(
     flipped: bool,
     card_number: int | None = None,
 ) -> str:
-    """Build escaped HTML markup for a styled flashcard front or back face."""
+    """Build escaped HTML markup for a Midnight Desk index-card flashcard."""
     q_html = html.escape(card.question).replace("\n", "<br>")
     a_html = html.escape(card.answer).replace("\n", "<br>")
     topic_html = html.escape(card.topic)
-    topic_color_idx = get_topic_color_index(card.topic)
     diff = card.difficulty.value
 
     status_badge = ""
     if card.status == RevisionStatus.known:
-        status_badge = '<span class="ff-badge ff-status-known">Known</span>'
+        status_badge = '<span class="md-status-known">Known</span>'
     elif card.status == RevisionStatus.needs_review:
-        status_badge = '<span class="ff-badge ff-status-review">Needs Review</span>'
+        status_badge = '<span class="md-status-review">Needs review</span>'
 
-    number_html = f'<span class="ff-card-num">#{card_number}</span>' if card_number else ""
+    num_html = f'<span class="md-card-num">Card {card_number}</span>' if card_number else "<span></span>"
 
+    answer_block = ""
     if flipped:
-        face_class = "ff-card ff-card-back"
-        body_html = (
-            f'<div class="ff-label">Question</div>'
-            f'<div class="ff-question-muted">{q_html}</div>'
-            f'<hr class="ff-divider" />'
-            f'<div class="ff-label ff-label-answer">Answer</div>'
-            f'<div class="ff-answer">{a_html}</div>'
-        )
-    else:
-        face_class = "ff-card ff-card-front"
-        body_html = (
-            f'<div class="ff-label">Question</div>'
-            f'<div class="ff-question">{q_html}</div>'
+        answer_block = (
+            f'<hr class="md-card-divider" />'
+            f'<div class="md-label">Answer</div>'
+            f'<div class="md-answer">{a_html}</div>'
         )
 
     return (
-        f'<div class="{face_class}">'
-        f'  <div class="ff-card-meta">'
-        f'    <div class="ff-badges">'
-        f'      {number_html}'
-        f'      <span class="ff-badge ff-topic-{topic_color_idx}">{topic_html}</span>'
-        f'      <span class="ff-badge ff-diff-{diff}">{diff.capitalize()}</span>'
+        f'<div class="md-card">'
+        f'  <div class="md-card-top">'
+        f'    {num_html}'
+        f'    <div class="md-card-meta">'
+        f'      <span class="md-topic-pill">{topic_html}</span>'
+        f'      <span class="md-diff md-diff-{diff}">{diff}</span>'
         f'      {status_badge}'
         f'    </div>'
         f'  </div>'
-        f'  {body_html}'
+        f'  <div class="md-label">Question</div>'
+        f'  <div class="md-question">{q_html}</div>'
+        f'  {answer_block}'
         f'</div>'
     )
 

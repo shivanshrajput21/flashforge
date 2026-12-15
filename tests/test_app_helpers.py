@@ -1,3 +1,4 @@
+from datetime import date
 from types import SimpleNamespace
 
 from app_helpers import (
@@ -8,9 +9,9 @@ from app_helpers import (
     compute_session_accuracy,
     filter_cards_with_indices,
     filter_needs_review_indices,
+    format_exam_countdown,
     format_generation_error,
     get_available_prompt_versions,
-    get_topic_color_index,
     get_unique_topics,
     group_by_topic,
     group_filtered_by_topic,
@@ -102,14 +103,17 @@ def test_compute_session_accuracy():
     assert compute_session_accuracy(4, 0) == 1.0
 
 
-def test_get_topic_color_index_is_deterministic():
-    idx1 = get_topic_color_index("Operating Systems")
-    idx2 = get_topic_color_index("  operating systems ")
-    assert 0 <= idx1 < 6
-    assert idx1 == idx2
+def test_format_exam_countdown():
+    today = date(2026, 12, 10)
+    assert format_exam_countdown(None, today=today) == ""
+    assert format_exam_countdown(date(2026, 12, 9), today=today) == "Exam was 1 day ago"
+    assert format_exam_countdown(date(2026, 12, 7), today=today) == "Exam was 3 days ago"
+    assert format_exam_countdown(date(2026, 12, 10), today=today) == "Exam today"
+    assert format_exam_countdown(date(2026, 12, 11), today=today) == "Exam tomorrow"
+    assert format_exam_countdown(date(2026, 12, 12), today=today) == "Exam in 2 days"
 
 
-def test_build_metrics_html_renders_stat_cards():
+def test_build_metrics_html_renders_summary_row():
     metrics = RunMetrics(
         prompt_version="v3",
         chunks=3,
@@ -121,7 +125,7 @@ def test_build_metrics_html_renders_stat_cards():
         cards_dropped=2,
     )
     html_out = build_metrics_html(metrics)
-    assert "ff-stats-grid" in html_out
+    assert "md-summary-row" in html_out
     assert "Chunks" in html_out
     assert ">3<" in html_out
     assert ">12<" in html_out
@@ -131,21 +135,22 @@ def test_build_flashcard_html_escapes_markup_and_toggles_faces():
     card = _card(
         q="What does <script>alert(1)</script> mean?",
         a="An escaped tag.",
-        topic="Security",
+        topic="Security <101>",
         difficulty=Difficulty.hard,
         status=RevisionStatus.needs_review,
     )
     front_html = build_flashcard_html(card, flipped=False, card_number=1)
-    expected_topic_cls = f"ff-topic-{get_topic_color_index('Security')}"
     assert "&lt;script&gt;" in front_html
     assert "<script>" not in front_html
-    assert expected_topic_cls in front_html
-    assert "ff-diff-hard" in front_html
+    assert "Security &lt;101&gt;" in front_html
+    assert "md-topic-pill" in front_html
+    assert "md-diff-hard" in front_html
+    assert "md-status-review" in front_html
     assert "An escaped tag." not in front_html
 
     back_html = build_flashcard_html(card, flipped=True, card_number=1)
     assert "An escaped tag." in back_html
-    assert "ff-card-back" in back_html
+    assert "md-card-divider" in back_html
 
 
 def test_build_revision_order_filters_invalid_and_shuffles():

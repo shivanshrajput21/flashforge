@@ -1,3 +1,4 @@
+import html
 import streamlit as st
 
 from app_helpers import (
@@ -8,6 +9,7 @@ from app_helpers import (
     compute_session_accuracy,
     filter_cards_with_indices,
     filter_needs_review_indices,
+    format_exam_countdown,
     format_generation_error,
     get_available_prompt_versions,
     get_unique_topics,
@@ -34,7 +36,7 @@ DEFAULT_PROMPT_VERSION = "v3"
 
 
 def inject_custom_css() -> None:
-    """Inject the FlashForge stylesheet once per page render."""
+    """Inject the Midnight Desk stylesheet once per page render."""
     st.markdown(get_custom_css(), unsafe_allow_html=True)
 
 
@@ -56,6 +58,8 @@ def init_session_state() -> None:
         st.session_state.revision_known = 0
     if "revision_needs_review" not in st.session_state:
         st.session_state.revision_needs_review = 0
+    if "exam_date" not in st.session_state:
+        st.session_state.exam_date = None
 
 
 def reset_card_ui_state() -> None:
@@ -81,8 +85,8 @@ def start_revision_session(indices: list[int] | None = None) -> None:
 
 
 def render_sidebar() -> str:
-    """Render sidebar controls for prompt version, deck save/load, and export."""
-    st.sidebar.title("⚡ FlashForge")
+    """Render sidebar controls for prompt version, exam date, deck save/load, and export."""
+    st.sidebar.title("FlashForge")
 
     st.sidebar.subheader("Configuration")
     versions = get_available_prompt_versions()
@@ -92,21 +96,32 @@ def render_sidebar() -> str:
         else 0
     )
     prompt_version = st.sidebar.selectbox(
-        "Prompt Version",
+        "Prompt version",
         options=versions,
         index=default_idx,
         help="Select which prompt template in prompts/ to use for generation.",
     )
 
+    exam_date = st.sidebar.date_input(
+        "Exam date",
+        key="exam_date",
+    )
+    countdown = format_exam_countdown(exam_date)
+    if countdown:
+        st.sidebar.markdown(
+            f'<p class="md-exam-note">{html.escape(countdown)}</p>',
+            unsafe_allow_html=True,
+        )
+
     st.sidebar.divider()
 
-    st.sidebar.subheader("Deck Management")
+    st.sidebar.subheader("Deck management")
     deck_name_input = st.sidebar.text_input(
-        "Deck Name",
+        "Deck name",
         value=st.session_state.deck_name,
     )
     if st.sidebar.button(
-        "💾 Save Current Deck",
+        "Save current deck",
         disabled=len(st.session_state.cards) == 0,
         use_container_width=True,
     ):
@@ -124,11 +139,11 @@ def render_sidebar() -> str:
     saved_decks = list_decks()
     if saved_decks:
         selected_deck = st.sidebar.selectbox(
-            "Load Saved Deck",
+            "Load saved deck",
             options=["-- Select --"] + saved_decks,
         )
         if (
-            st.sidebar.button("📂 Load Deck", use_container_width=True)
+            st.sidebar.button("Load deck", use_container_width=True)
             and selected_deck != "-- Select --"
         ):
             try:
@@ -151,14 +166,14 @@ def render_sidebar() -> str:
         anki_data = export_anki(st.session_state.cards)
 
         st.sidebar.download_button(
-            label="📥 Download CSV",
+            label="Download CSV",
             data=csv_data,
             file_name=f"{safe_name}.csv",
             mime="text/csv",
             use_container_width=True,
         )
         st.sidebar.download_button(
-            label="📥 Download for Anki (.txt)",
+            label="Download for Anki (.txt)",
             data=anki_data,
             file_name=f"{safe_name}_anki.txt",
             mime="text/plain",
@@ -172,13 +187,13 @@ def render_sidebar() -> str:
 
 def render_input_panel(prompt_version: str) -> None:
     """Render study notes input tabs and handle flashcard generation."""
-    st.subheader("1. Input Study Notes")
+    st.subheader("1. Input study notes")
 
-    tab_text, tab_txt, tab_pdf = st.tabs(["📝 Pasted Text", "📄 .txt Upload", "📕 .pdf Upload"])
+    tab_text, tab_txt, tab_pdf = st.tabs(["Pasted text", ".txt upload", ".pdf upload"])
 
     with tab_text:
         pasted = st.text_area(
-            "Paste your notes or lecture summary here:",
+            "Paste your notes or lecture summary:",
             height=170,
             placeholder="Type or paste study text...",
         )
@@ -189,7 +204,7 @@ def render_input_panel(prompt_version: str) -> None:
     with tab_pdf:
         uploaded_pdf = st.file_uploader("Upload a PDF document", type=["pdf"])
 
-    generate_clicked = st.button("✨ Generate Flashcards", type="primary")
+    generate_clicked = st.button("Generate flashcards", type="primary")
 
     if generate_clicked:
         source_text, source_filename = pick_input_source(pasted, uploaded_txt, uploaded_pdf)
@@ -215,7 +230,7 @@ def render_input_panel(prompt_version: str) -> None:
                         f"{metrics.api_failures} chunk(s) could not be processed due to Gemini API errors."
                     )
 
-                st.success(f"Generated {len(cards)} flashcards!")
+                st.success(f"Generated {len(cards)} flashcards.")
                 st.rerun()
             except Exception as e:
                 st.error(format_generation_error(e))
@@ -223,13 +238,13 @@ def render_input_panel(prompt_version: str) -> None:
 
 def render_add_card_popover() -> None:
     """Render a popover form allowing users to manually add a validated Flashcard."""
-    with st.popover("➕ Add New Card"):
+    with st.popover("Add new card"):
         with st.form("add_card_form", clear_on_submit=True):
             new_q = st.text_area("Question", placeholder="What is...")
             new_a = st.text_area("Answer (max 40 words)", placeholder="Concise answer...")
             new_t = st.text_input("Topic", value="General")
             new_d = st.selectbox("Difficulty", options=["easy", "medium", "hard"])
-            submitted = st.form_submit_button("Add Card", type="primary")
+            submitted = st.form_submit_button("Add card", type="primary")
 
             if submitted:
                 try:
@@ -241,19 +256,19 @@ def render_add_card_popover() -> None:
                     )
                     st.session_state.cards.append(card)
                     st.session_state.revision_order = []
-                    st.success("Card added!")
+                    st.success("Card added.")
                     st.rerun()
                 except Exception as err:
                     st.error(f"Invalid card: {err}")
 
 
 def render_metrics_summary() -> None:
-    """Display metrics for the most recent generation run as colorful stat cards."""
+    """Display metrics for the most recent generation run in a compact summary row."""
     m: RunMetrics | None = st.session_state.last_metrics
     if not m:
         return
 
-    st.subheader("Run Summary")
+    st.subheader("Run summary")
     st.markdown(build_metrics_html(m), unsafe_allow_html=True)
 
 
@@ -264,14 +279,14 @@ def render_filters(cards: list[Flashcard]) -> list[tuple[int, Flashcard]]:
 
     with col_t:
         selected_topics = st.multiselect(
-            "Filter by Topic",
+            "Filter by topic",
             options=all_topics,
             default=[],
             placeholder="All topics",
         )
     with col_d:
         selected_diffs = st.multiselect(
-            "Filter by Difficulty",
+            "Filter by difficulty",
             options=["easy", "medium", "hard"],
             default=[],
             placeholder="All difficulties",
@@ -297,7 +312,7 @@ def render_review_mode(filtered_cards: list[tuple[int, Flashcard]]) -> None:
     index_to_delete: int | None = None
 
     for topic, topic_cards in grouped.items():
-        with st.expander(f"📚 {topic} ({len(topic_cards)} cards)", expanded=True):
+        with st.expander(f"{topic} ({len(topic_cards)})", expanded=True):
             for orig_idx, card in topic_cards:
                 flip_key = f"flip_{orig_idx}"
                 if flip_key not in st.session_state:
@@ -316,12 +331,12 @@ def render_review_mode(filtered_cards: list[tuple[int, Flashcard]]) -> None:
                     )
 
                 with col_actions:
-                    flip_label = "↩️ Hide" if st.session_state[flip_key] else "🔄 Flip"
+                    flip_label = "Hide answer" if st.session_state[flip_key] else "Reveal answer"
                     if st.button(flip_label, key=f"flip_btn_{orig_idx}", use_container_width=True):
                         st.session_state[flip_key] = not st.session_state[flip_key]
                         st.rerun()
 
-                    with st.popover("✏️ Edit", use_container_width=True):
+                    with st.popover("Edit", use_container_width=True):
                         new_q = st.text_area("Question", value=card.question, key=f"eq_{orig_idx}")
                         new_a = st.text_area("Answer", value=card.answer, key=f"ea_{orig_idx}")
                         new_t = st.text_input("Topic", value=card.topic, key=f"et_{orig_idx}")
@@ -333,7 +348,7 @@ def render_review_mode(filtered_cards: list[tuple[int, Flashcard]]) -> None:
                             key=f"ed_{orig_idx}",
                         )
 
-                        if st.button("Save Changes", key=f"save_edit_{orig_idx}"):
+                        if st.button("Save changes", key=f"save_edit_{orig_idx}", type="primary"):
                             try:
                                 updated_card = Flashcard(
                                     question=new_q,
@@ -343,13 +358,15 @@ def render_review_mode(filtered_cards: list[tuple[int, Flashcard]]) -> None:
                                     status=card.status,
                                 )
                                 st.session_state.cards[orig_idx] = updated_card
-                                st.success("Updated!")
+                                st.success("Updated.")
                                 st.rerun()
                             except Exception as err:
                                 st.error(f"Invalid card: {err}")
 
-                    if st.button("🗑️ Delete", key=f"del_{orig_idx}", use_container_width=True):
-                        index_to_delete = orig_idx
+                    with st.container():
+                        st.markdown('<span class="md-btn-delete"></span>', unsafe_allow_html=True)
+                        if st.button("Delete", key=f"del_{orig_idx}", use_container_width=True):
+                            index_to_delete = orig_idx
 
     if index_to_delete is not None:
         del st.session_state.cards[index_to_delete]
@@ -358,7 +375,7 @@ def render_review_mode(filtered_cards: list[tuple[int, Flashcard]]) -> None:
 
 
 def render_revision_mode(filtered_cards: list[tuple[int, Flashcard]]) -> None:
-    """Render shuffled one-card-at-a-time revision mode with flip toggle and accuracy."""
+    """Render centered revision mode with thin amber progress bar and calm summary."""
     cards: list[Flashcard] = st.session_state.cards
     if not cards:
         st.info("No flashcards available to study.")
@@ -376,6 +393,7 @@ def render_revision_mode(filtered_cards: list[tuple[int, Flashcard]]) -> None:
 
     curr_idx = st.session_state.revision_index
     total = len(order)
+    remaining = max(0, total - curr_idx)
     deck_stats = compute_revision_stats(cards)
     session_known = st.session_state.revision_known
     session_review = st.session_state.revision_needs_review
@@ -383,9 +401,9 @@ def render_revision_mode(filtered_cards: list[tuple[int, Flashcard]]) -> None:
 
     col_hdr, col_sync = st.columns([3, 1])
     with col_hdr:
-        st.subheader("🎯 Revision Practice")
+        st.subheader("Revision practice")
     with col_sync:
-        if st.button("🔀 Shuffle Filtered Cards", use_container_width=True):
+        if st.button("Shuffle cards", use_container_width=True):
             start_revision_session(filtered_indices)
             st.rerun()
 
@@ -393,52 +411,50 @@ def render_revision_mode(filtered_cards: list[tuple[int, Flashcard]]) -> None:
     st.progress(progress_val)
 
     if curr_idx >= total:
-        st.caption(
-            f"Completed {total} of {total} | "
-            f"Session Known: {session_known} | Needs Review: {session_review}"
+        st.markdown(
+            f'<div class="md-complete-box">'
+            f'  <h3>Session complete</h3>'
+            f'  <p>Known: {session_known} &nbsp;|&nbsp; Needs review: {session_review} '
+            f'     &nbsp;|&nbsp; Accuracy: {accuracy:.0%} '
+            f'     &nbsp;|&nbsp; Deck needs review: {deck_stats["needs_review"]}</p>'
+            f'</div>',
+            unsafe_allow_html=True,
         )
-        st.balloons()
-        st.success("🎉 You have completed this revision session!")
 
-        m_cols = st.columns(4)
-        m_cols[0].metric("Session Accuracy", f"{accuracy:.0%}")
-        m_cols[1].metric("Session Known", session_known)
-        m_cols[2].metric("Session Needs Review", session_review)
-        m_cols[3].metric("Deck Total Needs Review", deck_stats["needs_review"])
-
-        col_restart_all, col_restart_needs = st.columns(2)
-        with col_restart_all:
-            if st.button("🔄 Restart Filtered Cards", use_container_width=True):
-                start_revision_session(filtered_indices)
-                st.rerun()
-        with col_restart_needs:
-            needs_indices = filter_needs_review_indices(cards)
-            if st.button(
-                f"⚠️ Revise 'Needs Review' Cards Only ({len(needs_indices)})",
-                disabled=len(needs_indices) == 0,
-                use_container_width=True,
-            ):
-                start_revision_session(needs_indices)
-                st.rerun()
+        _, btn_col, _ = st.columns([1, 4, 1])
+        with btn_col:
+            col_restart_all, col_restart_needs = st.columns(2)
+            with col_restart_all:
+                if st.button("Restart cards", use_container_width=True):
+                    start_revision_session(filtered_indices)
+                    st.rerun()
+            with col_restart_needs:
+                needs_indices = filter_needs_review_indices(cards)
+                if st.button(
+                    f"Revise 'Needs review' only ({len(needs_indices)})",
+                    disabled=len(needs_indices) == 0,
+                    type="primary",
+                    use_container_width=True,
+                ):
+                    start_revision_session(needs_indices)
+                    st.rerun()
         return
-
-    st.caption(
-        f"Card {curr_idx + 1} of {total} | "
-        f"Session Known: {session_known} | Needs Review: {session_review} | "
-        f"Accuracy: {accuracy:.0%}"
-    )
 
     card = cards[order[curr_idx]]
     card_html = build_flashcard_html(card, flipped=st.session_state.revision_flipped)
 
-    _, stage_col, _ = st.columns([1, 5, 1])
+    _, stage_col, _ = st.columns([1, 4, 1])
     with stage_col:
-        st.markdown(f'<div class="ff-revision-stage">{card_html}</div>', unsafe_allow_html=True)
+        st.markdown(
+            f'<p class="md-remaining">{remaining} left</p>',
+            unsafe_allow_html=True,
+        )
+        st.markdown(f'<div class="md-revision-stage">{card_html}</div>', unsafe_allow_html=True)
 
         flip_btn_label = (
-            "↩️ Flip Back to Question"
+            "Flip back to question"
             if st.session_state.revision_flipped
-            else "🔄 Flip to Reveal Answer"
+            else "Flip to reveal answer"
         )
         if st.button(flip_btn_label, use_container_width=True):
             st.session_state.revision_flipped = not st.session_state.revision_flipped
@@ -447,8 +463,8 @@ def render_revision_mode(filtered_cards: list[tuple[int, Flashcard]]) -> None:
         col_known, col_needs = st.columns(2)
         with col_known:
             with st.container():
-                st.markdown('<span class="ff-btn-known"></span>', unsafe_allow_html=True)
-                if st.button("✅ Known", use_container_width=True):
+                st.markdown('<span class="md-btn-known"></span>', unsafe_allow_html=True)
+                if st.button("Known", use_container_width=True):
                     card.status = RevisionStatus.known
                     st.session_state.revision_known += 1
                     st.session_state.revision_index += 1
@@ -457,8 +473,8 @@ def render_revision_mode(filtered_cards: list[tuple[int, Flashcard]]) -> None:
 
         with col_needs:
             with st.container():
-                st.markdown('<span class="ff-btn-review"></span>', unsafe_allow_html=True)
-                if st.button("⚠️ Needs Review", use_container_width=True):
+                st.markdown('<span class="md-btn-review"></span>', unsafe_allow_html=True)
+                if st.button("Needs review", use_container_width=True):
                     card.status = RevisionStatus.needs_review
                     st.session_state.revision_needs_review += 1
                     st.session_state.revision_index += 1
@@ -467,7 +483,7 @@ def render_revision_mode(filtered_cards: list[tuple[int, Flashcard]]) -> None:
 
 
 def main() -> None:
-    st.set_page_config(page_title="FlashForge", page_icon="⚡", layout="wide")
+    st.set_page_config(page_title="FlashForge", layout="wide")
     inject_custom_css()
     init_session_state()
 
@@ -475,9 +491,9 @@ def main() -> None:
 
     st.markdown(
         """
-        <div class="ff-hero">
-            <h1>⚡ FlashForge</h1>
-            <p>Turn study notes, text files, and PDF chapters into high-yield active-recall flashcards.</p>
+        <div class="md-header">
+            <h1>FlashForge</h1>
+            <p>Turn your notes into flashcards. Fast.</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -492,21 +508,21 @@ def main() -> None:
 
     col_title, col_add = st.columns([4, 1])
     with col_title:
-        st.subheader(f"2. Study Deck ({len(st.session_state.cards)} cards)")
+        st.subheader(f"2. Study deck ({len(st.session_state.cards)} cards)")
     with col_add:
         render_add_card_popover()
 
     if not st.session_state.cards:
         st.info(
             "No flashcards yet. Generate cards from your notes above, load a saved deck from the sidebar, "
-            "or click **➕ Add New Card** to create one manually."
+            "or select Add new card to create one manually."
         )
         return
 
     filtered_cards = render_filters(st.session_state.cards)
 
     mode = st.radio(
-        "Study View",
+        "Study view",
         options=["Review & Edit", "Revision Practice"],
         horizontal=True,
     )
